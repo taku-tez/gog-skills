@@ -1,397 +1,504 @@
 ---
 name: gog-skills
-description: Google Workspace CLI (gogcli) for Gmail, Calendar, Drive, Docs, Sheets, Tasks, Contacts, and Chat operations
+description: Google Workspace automation for AI agents — practical workflows for Gmail, Calendar, Drive, Sheets, and more
 homepage: https://github.com/steipete/gogcli
 metadata:
   clawdbot:
     emoji: "📧"
   openclaw:
     category: productivity
-    tags: [google, gmail, calendar, drive, sheets, docs, tasks, workspace]
+    tags: [google, gmail, calendar, drive, sheets, automation, workflow]
 ---
 
-# gog-skills — Google Workspace CLI
+# gog-skills — Google Workspace Automation
 
-Use `gog` (gogcli) to interact with Google Workspace services: Gmail, Calendar, Drive, Docs, Sheets, Tasks, Contacts, and Chat.
+Practical workflows and automation patterns using `gog` (gogcli) for AI agents.
 
 ## Prerequisites
 
-### Installation
-
 ```bash
-# Homebrew (recommended)
+# Install
 brew install steipete/tap/gogcli
 
-# Or build from source
-git clone https://github.com/steipete/gogcli.git && cd gogcli && make
-```
-
-### Authentication Setup
-
-1. Create OAuth credentials in [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Enable required APIs (Gmail, Calendar, Drive, Sheets, Tasks, People, Chat)
-3. Create Desktop app OAuth client and download JSON
-
-```bash
-# Store OAuth credentials
+# Authenticate
 gog auth credentials ~/Downloads/client_secret_....json
-
-# Authorize account (opens browser)
 gog auth add you@gmail.com
-
-# Set default account
 export GOG_ACCOUNT=you@gmail.com
 ```
 
-## Output Formats
-
-- Default: Human-readable table
-- `--json`: JSON output (recommended for parsing)
-- `--plain`: TSV output (pipe-friendly)
-
-**Always use `--json` when parsing output programmatically.**
-
 ---
 
-## Gmail
+# 🌅 Daily Workflows
 
-### Search & Read
+## Morning Briefing
+
+Generate a morning summary of today's schedule and urgent emails.
 
 ```bash
-# Recent emails (last 7 days)
-gog gmail search 'newer_than:7d' --max 10
+#!/bin/bash
+# morning-briefing.sh
 
-# Unread emails
-gog gmail search 'is:unread' --max 20
+echo "📅 Today's Schedule"
+echo "==================="
+gog calendar events primary --today --json | jq -r '.events[] | "• \(.startLocal[11:16]) - \(.summary)"'
 
-# From specific sender
-gog gmail search 'from:boss@company.com'
+echo ""
+echo "📧 Urgent Unread Emails (last 24h)"
+echo "==================================="
+gog gmail search 'is:unread newer_than:1d (is:important OR label:urgent)' --max 10 --json | \
+  jq -r '.threads[] | "• [\(.messages[0].from | split("<")[0] | rtrimstr(" "))] \(.messages[0].subject)"'
 
-# Thread details
-gog gmail thread get <threadId>
-
-# Download attachments
-gog gmail thread get <threadId> --download --out-dir ./attachments
+echo ""
+echo "✅ Today's Tasks"
+echo "================"
+gog tasks list @default --json | jq -r '.tasks[] | select(.due != null) | select(.due[:10] == (now | strftime("%Y-%m-%d"))) | "• \(.title)"'
 ```
 
-### Send Email
-
-```bash
-# Simple send
-gog gmail send --to recipient@example.com --subject "Subject" --body "Body text"
-
-# HTML email
-gog gmail send --to recipient@example.com --subject "Subject" \
-  --body "Plain text" --body-html "<p>HTML content</p>"
-
-# With CC/BCC
-gog gmail send --to a@example.com --cc b@example.com --bcc c@example.com \
-  --subject "Subject" --body "Body"
-
-# From file
-gog gmail send --to recipient@example.com --subject "Subject" --body-file ./message.txt
+**Agent usage:**
+```
+User: "What's on my plate today?"
+Agent: Run morning briefing, summarize key meetings and action items
 ```
 
-### Labels & Drafts
+## End-of-Day Wrap-up
+
+Log completed work and prepare for tomorrow.
 
 ```bash
-# List labels
-gog gmail labels list
+# Check what meetings happened today
+gog calendar events primary --today --json | jq -r '.events[] | select(.status == "confirmed") | .summary'
 
-# Create label
-gog gmail labels create "My Label"
+# Mark completed tasks
+gog tasks done @default <taskId>
 
-# Modify thread labels
-gog gmail thread modify <threadId> --add "STARRED" --remove "INBOX"
-
-# List drafts
-gog gmail drafts list
-
-# Create draft
-gog gmail drafts create --to recipient@example.com --subject "Draft" --body "Content"
-
-# Send draft
-gog gmail drafts send <draftId>
+# Draft tomorrow's priority email
+gog gmail drafts create --to team@company.com \
+  --subject "Tomorrow's Priorities" \
+  --body "Based on today's progress..."
 ```
 
 ---
 
-## Calendar
+# 📧 Email Automation
 
-### View Events
+## Smart Email Triage
+
+Categorize and prioritize incoming emails.
 
 ```bash
-# Today's events
-gog calendar events primary --today
+# Find emails needing response (from VIPs, no reply yet)
+gog gmail search 'is:unread from:(ceo@company.com OR client@important.com) -has:userlabels' --max 20 --json | \
+  jq -r '.threads[] | {
+    id: .id,
+    from: .messages[0].from,
+    subject: .messages[0].subject,
+    snippet: .messages[0].snippet[:100]
+  }'
 
-# Tomorrow
-gog calendar events primary --tomorrow
-
-# This week
-gog calendar events primary --week
-
-# Next N days
-gog calendar events primary --days 7
-
-# Date range
-gog calendar events primary --from 2026-01-01 --to 2026-01-31
-
-# Search events
-gog calendar search "meeting" --days 30
+# Auto-label newsletters
+THREADS=$(gog gmail search 'is:unread (from:newsletter@ OR from:noreply@) -label:Newsletters' --json | jq -r '.threads[].id')
+for id in $THREADS; do
+  gog gmail thread modify $id --add "Newsletters" --remove "INBOX"
+done
 ```
 
-### Create Events
-
-```bash
-# Basic event
-gog calendar create primary \
-  --summary "Meeting" \
-  --from 2026-01-15T10:00:00+09:00 \
-  --to 2026-01-15T11:00:00+09:00
-
-# With attendees and location
-gog calendar create primary \
-  --summary "Team Sync" \
-  --from 2026-01-15T14:00:00+09:00 \
-  --to 2026-01-15T15:00:00+09:00 \
-  --attendees "alice@example.com,bob@example.com" \
-  --location "Meeting Room A"
-
-# Recurring event
-gog calendar create primary \
-  --summary "Weekly Standup" \
-  --from 2026-01-15T10:00:00+09:00 \
-  --to 2026-01-15T10:30:00+09:00 \
-  --rrule "RRULE:FREQ=WEEKLY;BYDAY=MO"
-
-# With reminders
-gog calendar create primary \
-  --summary "Deadline" \
-  --from 2026-01-15T09:00:00+09:00 \
-  --to 2026-01-15T09:15:00+09:00 \
-  --reminder "email:1d" \
-  --reminder "popup:30m"
+**Agent pattern:**
+```
+User: "Check my email and tell me what needs my attention"
+Agent:
+1. Search unread emails from last 24h
+2. Categorize by: urgent (needs reply today), FYI (informational), newsletter (auto-archive)
+3. Summarize urgent items with recommended actions
+4. Auto-label and archive newsletters
 ```
 
-### Update & Delete
+## Email Response Assistant
+
+Help draft contextual replies.
 
 ```bash
-# Update event
+# Get full thread context
+THREAD_ID="18d5a3b2c4e5f6a7"
+gog gmail thread get $THREAD_ID --json | jq '{
+  subject: .messages[0].subject,
+  participants: [.messages[].from] | unique,
+  messageCount: (.messages | length),
+  latestMessage: .messages[-1].body[:500],
+  attachments: [.messages[].attachments[]?.filename] | unique
+}'
+
+# Draft reply
+gog gmail drafts create \
+  --to "sender@example.com" \
+  --subject "Re: Original Subject" \
+  --in-reply-to "$THREAD_ID" \
+  --body "Thanks for your email. Here's my response..."
+```
+
+## Bulk Email Operations
+
+Handle email at scale.
+
+```bash
+# Archive all promotional emails older than 30 days
+gog gmail search 'category:promotions older_than:30d' --max 100 --json | \
+  jq -r '.threads[].id' | \
+  while read id; do
+    gog gmail thread modify "$id" --remove "INBOX" --add "ARCHIVED"
+  done
+
+# Export important emails to Drive
+gog gmail search 'label:important-contracts' --json | \
+  jq -r '.threads[].id' | \
+  while read id; do
+    gog gmail thread get "$id" --download --out-dir ./email-exports/
+  done
+```
+
+---
+
+# 📅 Calendar Intelligence
+
+## Meeting Preparation
+
+Gather context before meetings.
+
+```bash
+# Get next meeting details
+NEXT_MEETING=$(gog calendar events primary --days 1 --json | jq -r '.events[0]')
+ATTENDEES=$(echo $NEXT_MEETING | jq -r '.attendees[]?.email' | tr '\n' ' ')
+
+echo "Meeting: $(echo $NEXT_MEETING | jq -r '.summary')"
+echo "Time: $(echo $NEXT_MEETING | jq -r '.startLocal')"
+echo "Attendees: $ATTENDEES"
+
+# Search related emails from attendees
+for email in $ATTENDEES; do
+  echo "--- Recent from $email ---"
+  gog gmail search "from:$email newer_than:7d" --max 3 --json | \
+    jq -r '.threads[].messages[0].subject'
+done
+
+# Find related documents
+TOPIC=$(echo $NEXT_MEETING | jq -r '.summary')
+gog drive search "$TOPIC" --max 5 --json | jq -r '.files[] | "📄 \(.name)"'
+```
+
+**Agent pattern:**
+```
+User: "Prepare me for my next meeting"
+Agent:
+1. Get next meeting details (time, attendees, description)
+2. Search recent emails from each attendee
+3. Find related documents in Drive
+4. Summarize key context and talking points
+```
+
+## Smart Scheduling
+
+Find optimal meeting times.
+
+```bash
+# Check free/busy for multiple people
+gog calendar freebusy \
+  --calendars "me@company.com,colleague@company.com,client@external.com" \
+  --from "2026-01-20T09:00:00+09:00" \
+  --to "2026-01-20T18:00:00+09:00" \
+  --json | jq '.calendars | to_entries[] | {email: .key, busy: .value.busy}'
+
+# Find gaps in my schedule this week
+gog calendar events primary --week --json | jq -r '
+  .events | sort_by(.start) | 
+  . as $events |
+  range(length - 1) |
+  {
+    gap_start: $events[.].endLocal,
+    gap_end: $events[. + 1].startLocal,
+    duration_minutes: ((($events[. + 1].start | fromdateiso8601) - ($events[.].end | fromdateiso8601)) / 60)
+  } |
+  select(.duration_minutes >= 30)
+'
+
+# Create meeting with conflict check
+gog calendar create primary \
+  --summary "Project Review" \
+  --from "2026-01-20T14:00:00+09:00" \
+  --to "2026-01-20T15:00:00+09:00" \
+  --attendees "team@company.com" \
+  --check-conflicts
+```
+
+## Recurring Meeting Management
+
+Handle series and exceptions.
+
+```bash
+# Create weekly team standup
+gog calendar create primary \
+  --summary "Team Standup" \
+  --from "2026-01-20T10:00:00+09:00" \
+  --to "2026-01-20T10:15:00+09:00" \
+  --rrule "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR" \
+  --location "Zoom" \
+  --description "Quick sync on blockers and progress"
+
+# Cancel specific instance
+gog calendar delete primary <eventId> --instance "2026-01-22T10:00:00+09:00"
+
+# Reschedule entire series
 gog calendar update primary <eventId> \
-  --summary "Updated Title" \
-  --from 2026-01-15T11:00:00+09:00
-
-# Add attendee
-gog calendar update primary <eventId> --add-attendee "new@example.com"
-
-# Delete event
-gog calendar delete primary <eventId>
-
-# Respond to invitation
-gog calendar respond primary <eventId> --status accepted
-gog calendar respond primary <eventId> --status declined
-gog calendar respond primary <eventId> --status tentative
-```
-
-### Free/Busy Check
-
-```bash
-gog calendar freebusy --calendars "primary,work@example.com" \
-  --from 2026-01-15T00:00:00+09:00 \
-  --to 2026-01-16T00:00:00+09:00
+  --from "2026-01-20T11:00:00+09:00" \
+  --to "2026-01-20T11:15:00+09:00" \
+  --update-all
 ```
 
 ---
 
-## Drive
+# 📊 Data & Reporting
 
-### List & Search
+## Automated Report Generation
+
+Create weekly reports from various sources.
 
 ```bash
-# List files
-gog drive ls --max 20
+#!/bin/bash
+# weekly-report.sh
 
-# List folder contents
-gog drive ls --parent <folderId>
+SHEET_ID="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
+WEEK_START=$(date -d "last monday" +%Y-%m-%d)
+WEEK_END=$(date +%Y-%m-%d)
 
-# Search files
-gog drive search "report" --max 20
+# Collect metrics
+EMAILS_SENT=$(gog gmail search "from:me after:$WEEK_START" --json | jq '.threads | length')
+MEETINGS=$(gog calendar events primary --from "$WEEK_START" --to "$WEEK_END" --json | jq '.events | length')
+TASKS_COMPLETED=$(gog tasks list @default --json | jq '[.tasks[] | select(.completed != null)] | length')
 
-# Get file info
-gog drive get <fileId>
+# Append to tracking spreadsheet
+gog sheets append "$SHEET_ID" \
+  --range "WeeklyMetrics!A:E" \
+  --values "$WEEK_END,$EMAILS_SENT,$MEETINGS,$TASKS_COMPLETED,=$(B:B+C:C)"
+
+echo "Report for week of $WEEK_START:"
+echo "- Emails sent: $EMAILS_SENT"
+echo "- Meetings: $MEETINGS"  
+echo "- Tasks completed: $TASKS_COMPLETED"
 ```
 
-### Upload & Download
+## Spreadsheet Automation
+
+Read, process, and update sheets.
 
 ```bash
-# Upload
-gog drive upload ./document.pdf --parent <folderId>
+# Read data for analysis
+gog sheets get "$SHEET_ID" --range "Sales!A2:D100" --json | jq '
+  .values | 
+  map({date: .[0], product: .[1], quantity: (.[2] | tonumber), revenue: (.[3] | tonumber)}) |
+  group_by(.product) |
+  map({product: .[0].product, total_revenue: (map(.revenue) | add)})
+'
 
-# Download
-gog drive download <fileId> --out ./downloaded.pdf
+# Update specific cells based on conditions
+gog sheets update "$SHEET_ID" --range "Dashboard!B2" --values "$(date +%Y-%m-%d)"
+gog sheets update "$SHEET_ID" --range "Dashboard!B3" --values "$TOTAL_REVENUE"
 
-# Export Google Docs/Sheets/Slides
-gog drive download <fileId> --format pdf --out ./export.pdf
-gog drive download <fileId> --format docx --out ./document.docx
-gog drive download <fileId> --format xlsx --out ./spreadsheet.xlsx
-gog drive download <fileId> --format csv --out ./data.csv
+# Create new sheet from template
+TEMPLATE_ID="template_sheet_id"
+NEW_SHEET=$(gog sheets copy "$TEMPLATE_ID" "Report - $(date +%Y-%m)")
+echo "Created: $NEW_SHEET"
 ```
 
-### Folder Management
+## Document Generation
+
+Create documents from templates.
 
 ```bash
-# Create folder
-gog drive mkdir "New Folder"
-gog drive mkdir "Subfolder" --parent <parentFolderId>
+# Copy template and populate
+TEMPLATE_DOC="1abc..."
+NEW_DOC_ID=$(gog docs copy "$TEMPLATE_DOC" "Meeting Notes - $(date +%Y-%m-%d)" --json | jq -r '.id')
 
-# Rename
-gog drive rename <fileId> "New Name"
+# Get meeting details to populate
+MEETING=$(gog calendar events primary --today --json | jq '.events[0]')
+ATTENDEES=$(echo $MEETING | jq -r '[.attendees[].email] | join(", ")')
 
-# Move
-gog drive move <fileId> --parent <newParentId>
-
-# Delete (to trash)
-gog drive delete <fileId>
-```
-
-### Sharing
-
-```bash
-# List permissions
-gog drive permissions <fileId>
-
-# Share with user
-gog drive share <fileId> --email user@example.com --role writer
-gog drive share <fileId> --email user@example.com --role reader
-
-# Remove sharing
-gog drive unshare <fileId> --email user@example.com
-```
-
----
-
-## Sheets
-
-```bash
-# Read spreadsheet
-gog sheets get <spreadsheetId>
-gog sheets get <spreadsheetId> --range "Sheet1!A1:D10"
-
-# Write to cells
-gog sheets update <spreadsheetId> --range "Sheet1!A1" --values "Hello,World"
-
-# Append row
-gog sheets append <spreadsheetId> --range "Sheet1!A:D" --values "val1,val2,val3,val4"
-
-# Create new spreadsheet
-gog sheets create "New Spreadsheet"
+# Note: For complex document manipulation, export to docx, modify, re-upload
+gog drive download "$NEW_DOC_ID" --format docx --out ./temp-doc.docx
+# ... modify document ...
+gog drive upload ./temp-doc.docx --parent "meeting-notes-folder-id"
 ```
 
 ---
 
-## Docs & Slides
+# 🔄 Integration Patterns
+
+## Email-to-Task Pipeline
+
+Convert actionable emails into tasks.
 
 ```bash
-# Get document as text
-gog docs text <documentId>
+# Find emails with action items
+ACTION_EMAILS=$(gog gmail search 'is:unread (subject:action OR subject:todo OR subject:please)' --json)
 
-# Export to PDF
-gog drive download <documentId> --format pdf --out ./document.pdf
+echo "$ACTION_EMAILS" | jq -r '.threads[] | {
+  subject: .messages[0].subject,
+  from: .messages[0].from,
+  snippet: .messages[0].snippet[:200]
+}' | while read -r email; do
+  SUBJECT=$(echo "$email" | jq -r '.subject')
+  FROM=$(echo "$email" | jq -r '.from')
+  
+  # Create task from email
+  gog tasks add @default "Follow up: $SUBJECT" --notes "From: $FROM"
+done
+```
 
-# Export to Word
-gog drive download <documentId> --format docx --out ./document.docx
+**Agent pattern:**
+```
+User: "Create tasks from my action emails"
+Agent:
+1. Search emails containing action keywords
+2. Extract key action items from each email
+3. Create corresponding tasks with due dates
+4. Label emails as processed
+```
 
-# Create new doc
-gog docs create "New Document"
+## Drive-Calendar Sync
 
-# Copy doc
-gog docs copy <documentId> "Copy of Document"
+Link documents to calendar events.
+
+```bash
+# Before meeting: find and link relevant docs
+MEETING_TOPIC="Q1 Planning"
+DOCS=$(gog drive search "$MEETING_TOPIC" --max 5 --json | jq -r '.files[] | "• \(.name): \(.webViewLink)"')
+
+# Update meeting description with links
+gog calendar update primary "$EVENT_ID" \
+  --description "Related documents:\n$DOCS"
+```
+
+## Cross-Service Notifications
+
+Coordinate across services.
+
+```bash
+# When important email arrives, create calendar reminder
+URGENT_EMAIL=$(gog gmail search 'is:unread is:important newer_than:1h' --max 1 --json | jq '.threads[0]')
+
+if [ -n "$URGENT_EMAIL" ]; then
+  SUBJECT=$(echo "$URGENT_EMAIL" | jq -r '.messages[0].subject')
+  
+  # Create reminder event in 1 hour
+  gog calendar create primary \
+    --summary "📧 Respond to: $SUBJECT" \
+    --from "$(date -d '+1 hour' +%Y-%m-%dT%H:%M:%S%z)" \
+    --to "$(date -d '+1 hour 15 minutes' +%Y-%m-%dT%H:%M:%S%z)" \
+    --reminder "popup:0"
+fi
 ```
 
 ---
 
-## Tasks
+# 🛠 Agent Recipes
 
-```bash
-# List task lists
-gog tasks lists
+## Recipe: Inbox Zero Assistant
 
-# List tasks
-gog tasks list <tasklistId>
+```
+Goal: Process inbox to zero unread
 
-# Create task
-gog tasks add <tasklistId> "New Task"
-gog tasks add <tasklistId> "Task with due date" --due 2026-01-20
+Steps:
+1. gog gmail search 'is:unread' --max 50 --json
+2. For each thread, categorize:
+   - Needs reply → Keep in inbox, add "needs-reply" label
+   - FYI/Newsletter → Archive, add appropriate label
+   - Actionable → Create task, archive email
+   - Spam/Unwanted → Delete or unsubscribe
+3. Report summary: "Processed X emails: Y need reply, Z archived, W tasks created"
+```
 
-# Complete task
-gog tasks done <tasklistId> <taskId>
+## Recipe: Meeting Scheduler
 
-# Delete task
-gog tasks delete <tasklistId> <taskId>
+```
+Goal: Find time and schedule meeting with multiple people
+
+Steps:
+1. Get attendee list from user
+2. gog calendar freebusy for all attendees for next 2 weeks
+3. Find overlapping free slots of required duration
+4. Present top 3 options to user
+5. On selection, gog calendar create with all attendees
+6. Confirm: "Meeting scheduled for [time] with [attendees]"
+```
+
+## Recipe: Weekly Review Generator
+
+```
+Goal: Generate weekly review document
+
+Steps:
+1. gog calendar events primary --week → list meetings attended
+2. gog gmail search 'from:me' → count emails sent
+3. gog tasks list → identify completed tasks
+4. gog drive search 'modifiedTime > last week' → files worked on
+5. Compile into summary document
+6. gog docs create "Weekly Review - [date]" with content
+7. Share with manager if requested
+```
+
+## Recipe: Client Communication Tracker
+
+```
+Goal: Track all communication with a specific client
+
+Steps:
+1. gog gmail search 'from:client@company.com OR to:client@company.com'
+2. gog calendar search 'client name'
+3. gog drive search 'client name'
+4. Compile timeline of all interactions
+5. Identify gaps (no contact > 2 weeks)
+6. Suggest follow-up actions
 ```
 
 ---
 
-## Contacts
+# 📋 Quick Reference
+
+## Common Search Queries
+
+| Use Case | Gmail Query |
+|----------|-------------|
+| Unread from VIPs | `is:unread from:(boss OR client)` |
+| Has attachments | `has:attachment larger:1M` |
+| Needs follow-up | `is:starred is:unread older_than:3d` |
+| Sent last week | `from:me newer_than:7d` |
+| In thread | `rfc822msgid:<message-id>` |
+
+## Date Formats
 
 ```bash
-# Search contacts
-gog contacts search "Smith"
+# Calendar (ISO 8601 with timezone)
+--from "2026-01-20T10:00:00+09:00"
+--from "2026-01-20T01:00:00Z"
 
-# Create contact
-gog contacts create --name "John Doe" --email "john@example.com" --phone "+1-555-1234"
-
-# Update contact
-gog contacts update <resourceName> --email "newemail@example.com"
-
-# Workspace directory search
-gog contacts directory "john"
+# Gmail search
+newer_than:1d
+older_than:7d
+after:2026/01/01
+before:2026/01/31
 ```
 
----
-
-## Chat (Workspace Only)
+## Output Parsing
 
 ```bash
-# List spaces
-gog chat spaces
+# Pretty print
+gog calendar events primary --today --json | jq '.'
 
-# Send message
-gog chat send <spaceId> "Hello team!"
+# Extract specific field
+gog gmail search 'is:unread' --json | jq -r '.threads[].messages[0].subject'
 
-# Send DM
-gog chat dm user@example.com "Direct message"
+# Count results
+gog drive search 'report' --json | jq '.files | length'
 
-# List messages
-gog chat messages <spaceId> --max 20
-```
-
----
-
-## Common Patterns
-
-### Today's Schedule Summary
-
-```bash
-gog calendar events primary --today --json | jq '.events[] | {summary, start: .startLocal, end: .endLocal}'
-```
-
-### Unread Email Subjects
-
-```bash
-gog gmail search 'is:unread' --max 20 --json | jq '.threads[].messages[0].subject'
-```
-
-### Recent Files
-
-```bash
-gog drive search "modifiedTime > '2026-01-01'" --max 10 --json
-```
-
-### Quick Email Reply Check
-
-```bash
-gog gmail search 'is:unread from:important@company.com' --max 5 --json
+# Filter and transform
+gog calendar events primary --week --json | jq '[.events[] | select(.attendees != null) | .summary]'
 ```
 
 ---
@@ -401,18 +508,6 @@ gog gmail search 'is:unread from:important@company.com' --max 5 --json
 | Variable | Description |
 |----------|-------------|
 | `GOG_ACCOUNT` | Default account email |
-| `GOG_JSON` | Default to JSON output |
-| `GOG_PLAIN` | Default to TSV output |
+| `GOG_JSON` | Always output JSON |
 | `GOG_TIMEZONE` | Timezone (e.g., `Asia/Tokyo`) |
-| `GOG_ENABLE_COMMANDS` | Allowed commands (for sandboxing) |
-| `GOG_KEYRING_PASSWORD` | Keyring password (non-interactive) |
-
----
-
-## Tips
-
-1. **Always use `--json`** when parsing output programmatically
-2. **Include timezone** in calendar times (e.g., `+09:00`, `Z`)
-3. **Mind API rate limits** for bulk operations
-4. **Workspace-only features** (Chat, Keep, Groups) require Google Workspace account
-5. **Use `jq`** for JSON parsing: `gog ... --json | jq '.field'`
+| `GOG_ENABLE_COMMANDS` | Allowlist for sandboxing |
