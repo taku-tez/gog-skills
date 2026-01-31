@@ -1,0 +1,37 @@
+{
+  "name": "@agentskills/gog",
+  "version": "1.0.0",
+  "description": "Google Workspace CLI skill for AI agents using gogcli",
+  "keywords": [
+    "ai-agent",
+    "skill",
+    "google-workspace",
+    "gmail",
+    "calendar",
+    "drive",
+    "sheets",
+    "docs",
+    "gogcli",
+    "openclaw",
+    "clawdbot"
+  ],
+  "author": "taku-tez",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taku-tez/gog-skills.git"
+  },
+  "homepage": "https://github.com/taku-tez/gog-skills#readme",
+  "bugs": {
+    "url": "https://github.com/taku-tez/gog-skills/issues"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md"
+  ],
+  "agentSkill": {
+    "name": "gog-skills",
+    "description": "Google Workspace CLI (gogcli) for Gmail, Calendar, Drive, Docs, Sheets, Tasks, Contacts, and Chat",
+    "entry": "SKILL.md"
+  }
+}
