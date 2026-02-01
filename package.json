@@ -1,6 +1,6 @@
 {
   "name": "@agentskills/gog",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Google Workspace CLI skill for AI agents using gogcli",
   "keywords": [
     "ai-agent",
@@ -13,7 +13,9 @@
     "docs",
     "gogcli",
     "openclaw",
-    "clawdbot"
+    "clawdbot",
+    "claude-code",
+    "anthropic"
   ],
   "author": "taku-tez",
   "license": "MIT",
@@ -27,6 +29,7 @@
   },
   "files": [
     "SKILL.md",
+    "WORKFLOWS.md",
     "README.md"
   ],
   "agentSkill": {
